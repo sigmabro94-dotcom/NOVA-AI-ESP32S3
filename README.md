@@ -1,6 +1,6 @@
 # NOVA AI — ESP32-S3 N16R8
 
-Voice-assistant starter for the YD ESP32-S3 N16R8 with SH1106 OLED, INMP441 microphone and MAX98357A speaker amplifier.
+NOVA voice-assistant base with a pinned Bruce upstream source reference for the YD ESP32-S3 N16R8. The current flashable application remains the NOVA SH1106 voice firmware while the Bruce UI/display port is being adapted.
 
 ## Current scope
 - PlatformIO / Arduino firmware for the ESP32-S3.
@@ -15,7 +15,7 @@ Voice-assistant starter for the YD ESP32-S3 N16R8 with SH1106 OLED, INMP441 micr
 
 | Part | Signal | ESP32-S3 |
 |---|---|---:|
-| SH1106 | SDA / SCL | GPIO17 / GPIO18 |
+| SH1106 | SDA / SCL | GPIO8 / GPIO18 |
 | Button | one side to GND | GPIO38 (INPUT_PULLUP) |
 | MAX98357A | BCLK / LRC / DIN | GPIO4 / GPIO5 / GPIO6 |
 | INMP441 | SCK / WS / SD | GPIO4 / GPIO5 / GPIO7 |
@@ -31,7 +31,7 @@ The mic and amplifier are configured for shared BCLK/WS: the amplifier's I2S tra
 4. For the YD ESP32-S3 N16R8, confirm the board's flash/PSRAM mode before flashing. The config selects 16 MB flash and OPI PSRAM; if your module uses a different memory mode, adjust `board_build.arduino.memory_type`.
 5. Flash with `pio run -t upload`; open serial monitor at 115200.
 
-The GitHub Actions workflow also attempts a build on pushes. A green workflow is required before considering the firmware compile-verified.
+The GitHub Actions workflow builds on pushes to `main` and `bruce-nova-clone`, and creates a merged full-flash image as well as component binaries. A green workflow is required before considering the firmware compile-verified.
 
 ## Run the AI backend
 A backend is required; the ESP32 does not run the speech/LLM models locally.
@@ -52,7 +52,7 @@ Deploy the backend on a host reachable by the ESP32 and set the firmware's `back
 - Backend returns synthesized speech to the MAX98357A.
 
 ## Important limitations
-- This is a source project, not a prebuilt firmware binary.
+- A CI-generated merged full-flash image is provided when the build succeeds. This does not establish that the board has been physically tested.
 - Phone control needs a separate Android companion app and explicit Android permissions; it is not included in this first commit.
 - YouTube/Spotify protected audio cannot be extracted by the ESP32. The intended phone workflow is to open the official app/search screen, while playback remains in that app.
 - Keep API keys on the backend only. Never put secrets in firmware or GitHub.
