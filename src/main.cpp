@@ -10,12 +10,12 @@
 #include <WiFiManager.h>
 
 // NOVA AI v1.0 — YD ESP32-S3 N16R8
-// OLED: SDA 17 / SCL 18; button: GPIO38 -> GND
+// OLED: SDA 8 / SCL 18; button: GPIO38 -> GND
 // MAX98357A: BCLK 4 / LRC 5 / DIN 6
 // INMP441: SCK 4 / WS 5 / SD 7; L/R -> GND (left channel)
 // Shared-clock RX-slave/TX-master arrangement is a hardware assumption; verify on your board.
 
-static constexpr int PIN_OLED_SDA=17, PIN_OLED_SCL=18, PIN_BUTTON=38;
+static constexpr int PIN_OLED_SDA=8, PIN_OLED_SCL=18, PIN_BUTTON=38;
 static constexpr int PIN_I2S_BCLK=4, PIN_I2S_WS=5, PIN_I2S_DOUT=6, PIN_I2S_DIN=7;
 static constexpr uint32_t SAMPLE_RATE=16000;
 static constexpr uint32_t RECORD_SECONDS=4;
