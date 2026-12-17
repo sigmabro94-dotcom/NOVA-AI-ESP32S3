@@ -13,14 +13,14 @@
 #include <WiFiManager.h>
 
 // NOVA voice + OLED test firmware for YD ESP32-S3 N16R8.
-// OLED: SDA 8 / SCL 18. Button: GPIO38 -> GND.
+// OLED: SDA 8 / SCL 18. BACK/NOVA button: GPIO41 -> GND.
 // MAX98357A: BCLK 4 / LRC 5 / DIN 6.
 // INMP441 (when connected): SCK 4 / WS 5 / SD 7 / L-R GND.
 // Mic is optional for boot/UI testing; voice capture needs it connected.
-static constexpr int OLED_SDA=8, OLED_SCL=18, BUTTON=38;
+static constexpr int OLED_SDA=8, OLED_SCL=18, BUTTON=41;
 static constexpr int I2S_BCLK=4, I2S_WS=5, I2S_DOUT=6, I2S_DIN=7;
 static constexpr uint32_t RATE=16000, RECORD_SECONDS=4;
-static constexpr char NOVA_VERSION[]="0.2.0";
+static constexpr char NOVA_VERSION[]="0.2.1";
 static constexpr char OTA_URL[]="https://github.com/sigmabro94-dotcom/NOVA-AI-ESP32S3/releases/latest/download/NOVA-voice-ota.bin";
 static const char OTA_ROOT_CA[] PROGMEM = R"PEM(
 -----BEGIN CERTIFICATE-----
@@ -242,10 +242,25 @@ void setup() {
   if(oledReady)showMessage("Booting NOVA...");
   prefs.begin("nova",false);backendUrl=prefs.getString("backend",NOVA_BACKEND_URL);
   initAudio();
-  WiFiManager wm;wm.setConfigPortalTimeout(180);
-  showMessage("Wi-Fi setup","Connect NOVA-Setup");
+  // Start Wi-Fi cleanly and keep the setup portal available until credentials are saved.
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFiManager wm;
+  wm.setConnectTimeout(12);
+  wm.setConfigPortalTimeout(0); // Do not silently close NOVA-Setup after 3 minutes.
+  wm.setWiFiAutoReconnect(true);
+  showMessage("Wi-Fi setup","Join NOVA-Setup","Portal stays active");
   bool connected=wm.autoConnect("NOVA-Setup");
-  if(connected)Serial.println(WiFi.localIP());
+  if(connected) {
+    Serial.print("Wi-Fi connected: ");
+    Serial.println(WiFi.localIP());
+  } else {
+    // Defensive fallback: keep a visible setup AP even if WiFiManager exits unexpectedly.
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP("NOVA-Setup");
+    Serial.print("Fallback AP IP: ");
+    Serial.println(WiFi.softAPIP());
+  }
   Serial.printf("OLED=%s I2S=%s WiFi=%s\n",oledReady?"OK":"NO",audioReady?"READY":"FAILED",connected?"CONNECTED":"OFFLINE");
   page=0;drawScreen();
 }
