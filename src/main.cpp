@@ -22,7 +22,7 @@ static constexpr uint32_t RECORD_SECONDS=4;
 static constexpr size_t PCM_BYTES=SAMPLE_RATE*RECORD_SECONDS*2;
 Adafruit_SH1106G display(128,64,&Wire,-1);
 Preferences prefs;
-String backendUrl;
+// Replace this with the reachable /voice URL of your deployed backend.\n#define NOVA_BACKEND_URL "http://192.168.1.10:3000/voice"\nString backendUrl;
 bool oledReady=false, audioReady=false;
 String statusText="Starting NOVA";
 
@@ -84,7 +84,7 @@ bool recordAndSend() {
     if(i2s_read(I2S_NUM_0,raw,sizeof(raw),&bytes,20/portTICK_PERIOD_MS)==ESP_OK) {
       int samples=bytes/4;
       for(int i=0;i<samples && got+2<=PCM_BYTES;i++) {
-        int32_t s=raw[i]>>14; if(s>32767)s=32767;if(s<-32768)s=-32768;
+        int32_t s=raw[i]>>16; if(s>32767)s=32767;if(s<-32768)s=-32768;
         int16_t v=(int16_t)s; memcpy(pcm+got,&v,2); got+=2;
       }
     }
@@ -133,7 +133,7 @@ void setup() {
   Serial.begin(115200); pinMode(PIN_BUTTON,INPUT_PULLUP);
   Wire.begin(PIN_OLED_SDA,PIN_OLED_SCL);
   oledReady=display.begin(0x3C,true); if(oledReady)screen("Booting...");
-  prefs.begin("nova",false); backendUrl=prefs.getString("backend","");
+  prefs.begin("nova",false); backendUrl=prefs.getString("backend",NOVA_BACKEND_URL);
   initAudio();
   WiFiManager wm; wm.setConfigPortalTimeout(180);
   screen("Wi-Fi setup","Connect to NOVA-Setup");
