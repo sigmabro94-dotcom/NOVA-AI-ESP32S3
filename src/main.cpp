@@ -137,7 +137,23 @@ bool recordAndSend() {
 void setup() {
   Serial.begin(115200); pinMode(PIN_BUTTON,INPUT_PULLUP);
   Wire.begin(PIN_OLED_SDA,PIN_OLED_SCL);
-  oledReady=display.begin(0x3C,true); if(oledReady)screen("Booting...");
+  Wire.setClock(100000);
+  // Scan the two common I2C OLED addresses without changing the user's wiring.
+  uint8_t oledAddress = 0;
+  for (uint8_t addr : { (uint8_t)0x3C, (uint8_t)0x3D }) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) { oledAddress = addr; break; }
+  }
+  Serial.printf("OLED I2C scan: SDA=%d SCL=%d address=0x%02X\\n",
+                PIN_OLED_SDA, PIN_OLED_SCL, oledAddress);
+  if (oledAddress != 0) {
+    oledReady = display.begin(oledAddress, true);
+    Serial.printf("SH1106 init: %s\\n", oledReady ? "OK" : "FAILED");
+    if (oledReady) screen("Booting...");
+  } else {
+    oledReady = false;
+    Serial.println("No I2C device found at 0x3C or 0x3D; check OLED power/connector, not GPIO mapping.");
+  }
   prefs.begin("nova",false); backendUrl=prefs.getString("backend",NOVA_BACKEND_URL);
   initAudio();
   WiFiManager wm; wm.setConfigPortalTimeout(180);
