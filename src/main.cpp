@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <HTTPUpdate.h>
 #include <Preferences.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -17,6 +18,8 @@
 static constexpr int OLED_SDA=8, OLED_SCL=18, BUTTON=38;
 static constexpr int I2S_BCLK=4, I2S_WS=5, I2S_DOUT=6, I2S_DIN=7;
 static constexpr uint32_t RATE=16000, RECORD_SECONDS=4;
+static constexpr char NOVA_VERSION[]="0.2.0";
+static constexpr char OTA_URL[]="https://github.com/sigmabro94-dotcom/NOVA-AI-ESP32S3/releases/latest/download/NOVA-voice-ota.bin";
 static constexpr size_t PCM_BYTES=RATE*RECORD_SECONDS*2;
 #define NOVA_BACKEND_URL "http://192.168.1.10:3000/voice"
 
@@ -47,10 +50,14 @@ void drawScreen() {
     display.setCursor(0,49);
     if(WiFi.status()==WL_CONNECTED) display.println(WiFi.localIP().toString());
     else display.println("Connect to configure");
-  } else {
+  } else if(page==2) {
     display.println("VOICE ASSISTANT");
     display.setCursor(0,37); display.println("Hold button 1 sec");
     display.setCursor(0,49); display.println("Mic required to talk");
+  } else {
+    display.println("OTA UPDATE");
+    display.setCursor(0,37); display.println("Hold 1 sec to update");
+    display.setCursor(0,49); display.println(String("Version ")+NOVA_VERSION);
   }
   display.display();
 }
@@ -152,6 +159,23 @@ bool voiceRequest() {
   i2s_set_clk(I2S_NUM_1,RATE,I2S_BITS_PER_SAMPLE_16BIT,I2S_CHANNEL_MONO);
   http.end();showMessage("Voice complete","Tap for next page");return true;
 }
+void performOTA() {
+  if(WiFi.status()!=WL_CONNECTED){showMessage("OTA unavailable","Connect Wi-Fi first");delay(1800);drawScreen();return;}
+  showMessage("Checking update...","NOVA v"+String(NOVA_VERSION));
+  WiFiClientSecure client;
+  // Temporary TLS bypass for initial integration; certificate validation is required before public OTA use.
+  client.setInsecure();
+  HTTPUpdate updater;
+  updater.rebootOnUpdate(true);
+  t_httpUpdate_return result=updater.update(client,OTA_URL,NOVA_VERSION);
+  if(result==HTTP_UPDATE_FAILED){
+    showMessage("OTA failed",updater.getLastErrorString().substring(0,20));
+    delay(2500);drawScreen();
+  } else if(result==HTTP_UPDATE_NO_UPDATES){
+    showMessage("Already latest","NOVA v"+String(NOVA_VERSION));
+    delay(2200);drawScreen();
+  }
+}
 void setup() {
   Serial.begin(115200);pinMode(BUTTON,INPUT_PULLUP);
   Wire.begin(OLED_SDA,OLED_SCL);Wire.setClock(100000);
@@ -173,8 +197,8 @@ void loop() {
   if(down&&!buttonDown){buttonDown=true;pressStart=millis();}
   if(!down&&buttonDown){
     buttonDown=false;uint32_t held=millis()-pressStart;
-    if(held>=1000){voiceRequest();}
-    else {page=(page+1)%3;drawScreen();}
+    if(held>=1000){if(page==3)performOTA();else if(page==2)voiceRequest();else {showMessage("Hold on Voice","or OTA page");delay(1200);drawScreen();}}
+    else {page=(page+1)%4;drawScreen();}
   }
   if(millis()-lastUi>2000){lastUi=millis();if(page==0)drawScreen();}
   delay(8);
