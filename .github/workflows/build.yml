@@ -71,10 +71,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          VERSION="$(sed -n 's/.*NOVA_VERSION\[\]="\([^"]*\)".*/\1/p' src/main.cpp)"
+          test -n "$VERSION"
+          TAG="v$VERSION"
           cp .pio/build/esp32-s3-devkitc-1/firmware.bin NOVA-voice-ota.bin
-          if ! gh release view v0.2.0 >/dev/null 2>&1; then
-            gh release create v0.2.0 NOVA-voice-ota.bin --target "$GITHUB_SHA" --title "NOVA v0.2.0" --notes "NOVA ESP32-S3 OTA firmware release."
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" NOVA-voice-ota.bin --target "$GITHUB_SHA" --title "NOVA $TAG" --notes "NOVA ESP32-S3 OTA firmware release." --latest
           else
-            gh release upload v0.2.0 NOVA-voice-ota.bin --clobber
-            gh release edit v0.2.0 --latest
+            gh release upload "$TAG" NOVA-voice-ota.bin --clobber
+            gh release edit "$TAG" --latest
           fi
