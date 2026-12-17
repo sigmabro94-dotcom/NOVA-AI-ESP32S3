@@ -22,7 +22,9 @@ static constexpr uint32_t RECORD_SECONDS=4;
 static constexpr size_t PCM_BYTES=SAMPLE_RATE*RECORD_SECONDS*2;
 Adafruit_SH1106G display(128,64,&Wire,-1);
 Preferences prefs;
-// Replace this with the reachable /voice URL of your deployed backend.\n#define NOVA_BACKEND_URL "http://192.168.1.10:3000/voice"\nString backendUrl;
+// Replace this with the reachable /voice URL of your deployed backend.
+#define NOVA_BACKEND_URL "http://192.168.1.10:3000/voice"
+String backendUrl;
 bool oledReady=false, audioReady=false;
 String statusText="Starting NOVA";
 
@@ -93,8 +95,14 @@ bool recordAndSend() {
   if(got<PCM_BYTES) memset(pcm+got,0,PCM_BYTES-got);
   const String boundary="----NOVAESP32Boundary7MA4YWxk";
   uint8_t wavHeader[44]; addWavHeader(wavHeader,PCM_BYTES);
-  String pre="--"+boundary+"\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"voice.wav\"\r\nContent-Type: audio/wav\r\n\r\n";
-  String post="\r\n--"+boundary+"--\r\n";
+  String pre="--"+boundary+"\r
+Content-Disposition: form-data; name=\"audio\"; filename=\"voice.wav\"\r
+Content-Type: audio/wav\r
+\r
+";
+  String post="\r
+--"+boundary+"--\r
+";
   size_t total=pre.length()+44+PCM_BYTES+post.length();
   uint8_t *body=(uint8_t*)ps_malloc(total);
   if(!body) body=(uint8_t*)malloc(total);
