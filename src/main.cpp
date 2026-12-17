@@ -95,14 +95,11 @@ bool recordAndSend() {
   if(got<PCM_BYTES) memset(pcm+got,0,PCM_BYTES-got);
   const String boundary="----NOVAESP32Boundary7MA4YWxk";
   uint8_t wavHeader[44]; addWavHeader(wavHeader,PCM_BYTES);
-  String pre="--"+boundary+"\r
-Content-Disposition: form-data; name=\"audio\"; filename=\"voice.wav\"\r
-Content-Type: audio/wav\r
-\r
-";
-  String post="\r
---"+boundary+"--\r
-";
+  String pre = "--" + boundary + "\r\n"
+    "Content-Disposition: form-data; name=\\\"audio\\\"; filename=\\\"voice.wav\\\"\r\n"
+    "Content-Type: audio/wav\r\n"
+    "\r\n";
+  String post = "\r\n--" + boundary + "--\r\n";
   size_t total=pre.length()+44+PCM_BYTES+post.length();
   uint8_t *body=(uint8_t*)ps_malloc(total);
   if(!body) body=(uint8_t*)malloc(total);
