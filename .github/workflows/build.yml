@@ -26,6 +26,15 @@ jobs:
           OUT=".pio/build/esp32-s3-devkitc-1"
           test -s "$OUT/bootloader.bin"
           test -s "$OUT/partitions.bin"
+          if [ ! -s "$OUT/boot_app0.bin" ]; then
+            BOOT_APP0="$(find "$HOME/.platformio" -name boot_app0.bin -type f -print -quit)"
+            if [ -z "$BOOT_APP0" ]; then
+              echo "boot_app0.bin not found in PlatformIO packages"
+              find "$HOME/.platformio" -iname '*boot*app*' -type f || true
+              exit 1
+            fi
+            cp "$BOOT_APP0" "$OUT/boot_app0.bin"
+          fi
           test -s "$OUT/boot_app0.bin"
           test -s "$OUT/firmware.bin"
           python -m esptool --chip esp32s3 merge_bin \
