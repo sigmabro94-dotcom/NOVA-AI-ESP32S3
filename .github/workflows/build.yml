@@ -5,6 +5,9 @@ on:
     tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -62,10 +65,16 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Publish OTA firmware asset for version tags
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish latest OTA firmware release
+        if: github.ref == 'refs/heads/nova-voice-oled-test'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           cp .pio/build/esp32-s3-devkitc-1/firmware.bin NOVA-voice-ota.bin
-          gh release create "$GITHUB_REF_NAME" NOVA-voice-ota.bin --title "NOVA $GITHUB_REF_NAME" --notes "NOVA ESP32-S3 OTA firmware."
+          if ! gh release view v0.2.0 >/dev/null 2>&1; then
+            gh release create v0.2.0 NOVA-voice-ota.bin --target "$GITHUB_SHA" --title "NOVA v0.2.0" --notes "NOVA ESP32-S3 OTA firmware release."
+          else
+            gh release upload v0.2.0 NOVA-voice-ota.bin --clobber
+            gh release edit v0.2.0 --latest
+          fi
