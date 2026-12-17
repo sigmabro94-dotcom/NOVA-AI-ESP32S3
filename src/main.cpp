@@ -3,6 +3,8 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <HTTPUpdate.h>
+#include <ArduinoJson.h>
+#include <time.h>
 #include <Preferences.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -20,6 +22,24 @@ static constexpr int I2S_BCLK=4, I2S_WS=5, I2S_DOUT=6, I2S_DIN=7;
 static constexpr uint32_t RATE=16000, RECORD_SECONDS=4;
 static constexpr char NOVA_VERSION[]="0.2.0";
 static constexpr char OTA_URL[]="https://github.com/sigmabro94-dotcom/NOVA-AI-ESP32S3/releases/latest/download/NOVA-voice-ota.bin";
+static const char OTA_ROOT_CA[] PROGMEM = R"PEM(
+-----BEGIN CERTIFICATE-----
+MIICjzCCAhWgAwIBAgIQXIuZxVqUxdJxVt7NiYDMJjAKBggqhkjOPQQDAzCBiDEL
+MAkGA1UEBhMCVVMxEzARBgNVBAgTCk5ldyBKZXJzZXkxFDASBgNVBAcTC0plcnNl
+eSBDaXR5MR4wHAYDVQQKExVUaGUgVVNFUlRSVVNUIE5ldHdvcmsxLjAsBgNVBAMT
+JVVTRVJUcnVzdCBFQ0MgQ2VydGlmaWNhdGlvbiBBdXRob3JpdHkwHhcNMTAwMjAx
+MDAwMDAwWhcNMzgwMTE4MjM1OTU5WjCBiDELMAkGA1UEBhMCVVMxEzARBgNVBAgT
+Ck5ldyBKZXJzZXkxFDASBgNVBAcTC0plcnNleSBDaXR5MR4wHAYDVQQKExVUaGUg
+VVNFUlRSVVNUIE5ldHdvcmsxLjAsBgNVBAMTJVVTRVJUcnVzdCBFQ0MgQ2VydGlm
+aWNhdGlvbiBBdXRob3JpdHkwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAAQarFRaqflo
+I+d61SRvU8Za2EurxtW20eZzca7dnNYMYf3boIkDuAUU7FfO7l0/4iGzzvfUinng
+o4N+LZfQYcTxmdwlkWOrfzCjtHDix6EznPO/LlxTsV+zfTJ/ijTjeXmjQjBAMB0G
+A1UdDgQWBBQ64QmG1M8ZwpZ2dEl23OA1xmNjmjAOBgNVHQ8BAf8EBAMCAYYwDwYD
+VR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAwNoADBlAjA2Z6EWCNzklwBBHU6+4WMB
+zzuqQhFkoJ2UOQIReVx7Hfpkue4WQrO/isIJxOzksU0CMQDpKmFHjFJKS04YcPbW
+RNZu9YO6bVi9JNlWSOrvxKJGgYhqOkbRqZtNyWHa0V1Xahg=
+-----END CERTIFICATE-----
+)PEM";
 static constexpr size_t PCM_BYTES=RATE*RECORD_SECONDS*2;
 #define NOVA_BACKEND_URL "http://192.168.1.10:3000/voice"
 
@@ -159,23 +179,60 @@ bool voiceRequest() {
   i2s_set_clk(I2S_NUM_1,RATE,I2S_BITS_PER_SAMPLE_16BIT,I2S_CHANNEL_MONO);
   http.end();showMessage("Voice complete","Tap for next page");return true;
 }
+bool fetchLatestRelease(String &version, String &binaryUrl, WiFiClientSecure &client) {
+  HTTPClient check;
+  const char *api="https://api.github.com/repos/sigmabro94-dotcom/NOVA-AI-ESP32S3/releases/latest";
+  if(!check.begin(client,api)) return false;
+  check.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  check.addHeader("Accept","application/vnd.github+json");
+  check.addHeader("User-Agent","NOVA-ESP32");
+  int code=check.GET();
+  if(code!=HTTP_CODE_OK){Serial.printf("OTA release API HTTP %d\n",code);check.end();return false;}
+  DynamicJsonDocument doc(8192);
+  DeserializationError err=deserializeJson(doc,check.getStream());
+  if(err){Serial.printf("OTA JSON: %s\n",err.c_str());check.end();return false;}
+  version=doc["tag_name"].as<String>();
+  JsonArray assets=doc["assets"].as<JsonArray>();
+  for(JsonObject asset:assets){
+    if(asset["name"]=="NOVA-voice-ota.bin"){
+      binaryUrl=asset["browser_download_url"].as<String>();
+      break;
+    }
+  }
+  check.end();
+  return version.length()>0 && binaryUrl.startsWith("https://");
+}
 void performOTA() {
   if(WiFi.status()!=WL_CONNECTED){showMessage("OTA unavailable","Connect Wi-Fi first");delay(1800);drawScreen();return;}
-  showMessage("Checking update...","NOVA v"+String(NOVA_VERSION));
+  showMessage("Syncing secure time","Please wait...");
+  configTime(0,0,"pool.ntp.org","time.google.com");
+  time_t now=0;uint32_t waitStart=millis();
+  while(now<1700000000 && millis()-waitStart<15000){delay(250);time(&now);}
+  if(now<1700000000){showMessage("Time sync failed","Check internet");delay(2200);drawScreen();return;}
   WiFiClientSecure client;
-  // Temporary TLS bypass for initial integration; certificate validation is required before public OTA use.
-  client.setInsecure();
-  HTTPUpdate updater;
+  client.setCACert(OTA_ROOT_CA);
+  showMessage("Checking release...","NOVA v"+String(NOVA_VERSION));
+  String latestVersion,binaryUrl;
+  if(!fetchLatestRelease(latestVersion,binaryUrl,client)){
+    showMessage("OTA check failed","TLS/API/release error");delay(2500);drawScreen();return;
+  }
+  String current=String("v")+NOVA_VERSION;
+  if(latestVersion==current){
+    showMessage("Already latest",latestVersion);delay(2000);drawScreen();return;
+  }
+  showMessage("Downloading update",latestVersion);
+  HTTPUpdate updater(60000);
+  updater.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
   updater.rebootOnUpdate(true);
-  t_httpUpdate_return result=updater.update(client,OTA_URL,NOVA_VERSION);
+  t_httpUpdate_return result=updater.update(client,binaryUrl,NOVA_VERSION);
   if(result==HTTP_UPDATE_FAILED){
     showMessage("OTA failed",updater.getLastErrorString().substring(0,20));
-    delay(2500);drawScreen();
+    delay(3000);drawScreen();
   } else if(result==HTTP_UPDATE_NO_UPDATES){
-    showMessage("Already latest","NOVA v"+String(NOVA_VERSION));
-    delay(2200);drawScreen();
+    showMessage("Already latest",latestVersion);delay(2000);drawScreen();
   }
 }
+
 void setup() {
   Serial.begin(115200);pinMode(BUTTON,INPUT_PULLUP);
   Wire.begin(OLED_SDA,OLED_SCL);Wire.setClock(100000);
